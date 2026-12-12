@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tríada: consejo de agentes</title>
-<meta name="claude:search" content="Consola de votación donde tres agentes de IA con personalidades distintas (lógica, empatía e intuición) deliberan sobre una petición y votan aprobar o rechazar. Estética de monitor retro naranja sobre negro con franjas de advertencia, kanji y nodos que se iluminan en azul o rojo según el voto. Parecido a una sala de control de anime o a un sistema de supercomputadoras que decide por mayoría.">
+<meta name="claude:search" content="Consola de votación donde tres IAs (por ejemplo Claude, Gemini y Muse, cada una con una perspectiva: lógica, empatía e intuición) deliberan sobre una petición y votan aprobar o rechazar. Estética de monitor retro naranja sobre negro con franjas de advertencia, kanji y nodos que se iluminan en azul o rojo según el voto. Parecido a una sala de control de anime o a un sistema de supercomputadoras que decide por mayoría.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@800&family=Archivo+Narrow:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
@@ -68,6 +68,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .card p{margin:8px 0 0}
 .conf{height:6px;background:#2a1400;margin-top:6px}.conf i{display:block;height:100%;background:currentColor}
 .card .cond{font-size:14px;opacity:.8}
+.eng{display:block;font:13px "Share Tech Mono",monospace;opacity:.7}
+.card.man{border-color:var(--ink);grid-column:1/-1}
+.card textarea{margin-top:6px;min-height:80px;font-size:14px}
+.card .pr{min-height:120px;color:#c9a57a}
+.card .row{margin-top:8px}
+.lnk{color:var(--blue);font-weight:700;min-height:44px;display:inline-flex;align-items:center}
 .verdict{font-size:19px;color:var(--txt);border-left:5px solid var(--ink);padding:6px 12px;margin-top:12px}
 details{margin-top:28px;border:2px solid var(--dim);padding:10px 14px}
 summary{cursor:pointer;font-weight:700;font-size:19px;min-height:32px}
@@ -139,7 +145,7 @@ summary{cursor:pointer;font-weight:700;font-size:19px;min-height:32px}
    <button type="submit" id="go" disabled>SOMETER A VOTACIÓN</button>
    <button type="button" class="ghost" id="stop" hidden>DETENER</button>
   </div>
-  <p class="note" id="msg">Conectando con Claude…</p>
+  <p class="note" id="msg">Preparando el consejo…</p>
  </form>
 
  <section id="res" hidden>
@@ -150,7 +156,7 @@ summary{cursor:pointer;font-weight:700;font-size:19px;min-height:32px}
 
  <details>
   <summary>Configurar el consejo</summary>
-  <p class="note">Cada miembro es Claude con una personalidad distinta. Cambia sus nombres y su forma de pensar; se guarda en este navegador.</p>
+  <p class="note">Elige qué IA ocupa cada asiento. Claude vota solo; Gemini, Muse u otra IA votan en modo manual: copias su texto, lo pegas en su app y traes la respuesta. Todo se guarda en este navegador.</p>
   <div class="cfg" id="cfg"></div>
   <div class="row" style="margin-top:12px"><button type="button" id="savecfg">GUARDAR</button><button type="button" class="ghost" id="resetcfg">RESTAURAR</button></div>
  </details>
@@ -169,52 +175,92 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const ENG={claude:"Claude (automático)",gemini:"Gemini (manual)",muse:"Muse de Meta (manual)",manual:"Otra IA (manual)"};
+const LINKS={gemini:["Abrir Gemini","https://gemini.google.com/app"],muse:["Abrir Meta AI","https://www.meta.ai/"]};
 const DEF=[
- {name:"LÓGICA · 1",sub:"分析 ANÁLISIS",persona:"Eres el analista racional. Evalúas con datos, viabilidad técnica, costos, riesgos medibles y consecuencias a largo plazo. Desconfías de lo que no se puede justificar."},
- {name:"EMPATÍA · 2",sub:"共感 PERSONAS",persona:"Eres la voz humana. Evalúas el impacto en las personas implicadas: bienestar, ética, relaciones, salud y cómo se sentirán todos con la decisión."},
- {name:"INSTINTO · 3",sub:"直感 INTUICIÓN",persona:"Eres el pragmático audaz. Evalúas la oportunidad, el costo de no actuar, el momento y la intuición. Prefieres moverte rápido y aprender sobre la marcha."}
+ {name:"CLAUDE · 1",sub:"分析 LÓGICA",eng:"claude",persona:"Eres el analista racional. Evalúas con datos, viabilidad técnica, costos, riesgos medibles y consecuencias a largo plazo. Desconfías de lo que no se puede justificar."},
+ {name:"GEMINI · 2",sub:"共感 PERSONAS",eng:"gemini",persona:"Eres la voz humana. Evalúas el impacto en las personas implicadas: bienestar, ética, relaciones, salud y cómo se sentirán todos con la decisión."},
+ {name:"MUSE · 3",sub:"直感 INTUICIÓN",eng:"muse",persona:"Eres el pragmático audaz. Evalúas la oportunidad, el costo de no actuar, el momento y la intuición. Prefieres moverte rápido y aprender sobre la marcha."}
 ];
 const PRESETS=["¿Debo dejar mi trabajo estable para lanzar mi propio proyecto?","¿Reescribimos el backend en Rust este trimestre?","¿Compro el portátil nuevo ahora o espero 6 meses?","¿Publicamos la app esta semana aunque tenga bugs menores?"];
-let cfg=load("triada-cfg")||DEF.map(a=>({...a}));
+let cfg=load("triada-cfg2")||DEF.map(a=>({...a}));
 let hist=load("triada-hist")||[];
-let sample=null,ctrl=null,t0=0,tick=null;
+let sample=null,ctrl=null,t0=0,tick=null,cur=null;
+const waits=[null,null,null];
 
 const nodes=[0,1,2].map(i=>$("#n"+i));
 function paintNames(){nodes.forEach((g,i)=>{g.querySelector(".nm").textContent=cfg[i].name;g.querySelector(".sub").textContent=cfg[i].sub})}
 function setNode(i,cls,st){nodes[i].setAttribute("class","node "+cls);nodes[i].querySelector(".st").textContent=st}
 function setStatus(k,small,cls){const s=$("#status");s.className="status kan "+(cls||"");s.innerHTML=esc(k)+"<small>"+esc(small)+"</small>"}
+function canRun(){return cfg.every(a=>a.eng!=="claude")||!!sample}
 
 $("#chips").innerHTML=PRESETS.map((p,i)=>`<button type="button" data-i="${i}">${esc(p)}</button>`).join("");
 $("#chips").onclick=e=>{const b=e.target.closest("button");if(b){$("#q").value=PRESETS[b.dataset.i];$("#q").focus()}};
 
 function renderCfg(){
  $("#cfg").innerHTML=cfg.map((a,i)=>`<fieldset><legend>Miembro ${i+1}</legend>
+ <label>IA<select id="c${i}e">${Object.keys(ENG).map(k=>`<option value="${k}"${a.eng===k?" selected":""}>${ENG[k]}</option>`).join("")}</select></label>
  <label>Nombre<input id="c${i}n" maxlength="18" value="${esc(a.name)}"></label>
  <label>Subtítulo<input id="c${i}s" maxlength="22" value="${esc(a.sub)}"></label>
  <label>Personalidad<textarea id="c${i}p">${esc(a.persona)}</textarea></label></fieldset>`).join("");
 }
-$("#savecfg").onclick=()=>{cfg=cfg.map((a,i)=>({name:$(`#c${i}n`).value.trim()||DEF[i].name,sub:$(`#c${i}s`).value.trim(),persona:$(`#c${i}p`).value.trim()||DEF[i].persona}));store("triada-cfg",cfg);paintNames();$("#savecfg").textContent="GUARDADO";setTimeout(()=>$("#savecfg").textContent="GUARDAR",1200)};
-$("#resetcfg").onclick=()=>{cfg=DEF.map(a=>({...a}));store("triada-cfg",cfg);renderCfg();paintNames()};
+$("#savecfg").onclick=()=>{cfg=cfg.map((a,i)=>({name:$(`#c${i}n`).value.trim()||DEF[i].name,sub:$(`#c${i}s`).value.trim(),eng:$(`#c${i}e`).value,persona:$(`#c${i}p`).value.trim()||DEF[i].persona}));store("triada-cfg2",cfg);paintNames();ready();$("#savecfg").textContent="GUARDADO";setTimeout(()=>$("#savecfg").textContent="GUARDAR",1200)};
+$("#resetcfg").onclick=()=>{cfg=DEF.map(a=>({...a}));store("triada-cfg2",cfg);renderCfg();paintNames();ready()};
 
 function renderHist(){
  $("#hist").innerHTML=hist.length?hist.map((h,i)=>`<li><button type="button" data-i="${i}"><span>${esc(h.q)}</span><b class="${h.ok?"ok":"no"}">${h.ok?"可決":"否決"} ${h.yes}–${h.n-h.yes}</b></button></li>`).join(""):'<li class="note">Aún no hay votaciones.</li>';
 }
-$("#hist").onclick=e=>{const b=e.target.closest("button");if(!b)return;const h=hist[b.dataset.i];show(h);window.scrollTo({top:0,behavior:"smooth"})};
+$("#hist").onclick=e=>{const b=e.target.closest("button");if(!b||cur)return;show(hist[b.dataset.i]);window.scrollTo({top:0,behavior:"smooth"})};
 $("#clearh").onclick=()=>{hist=[];store("triada-hist",hist);renderHist()};
 
-function card(a,r){
- if(!r)return `<div class="card"><h3>${esc(a.name)}</h3><div class="v">— deliberando…</div></div>`;
- if(r.err)return `<div class="card"><h3>${esc(a.name)}</h3><div class="v">SIN VOTO</div><p>${esc(r.err)}</p></div>`;
+function card(a,r,i,h){
+ const tag=`<span class="eng">${esc(ENG[a.eng]||"")}</span>`;
+ if(!r&&a.eng!=="claude"&&h){
+  const l=LINKS[a.eng];
+  return `<div class="card man"><h3>${esc(a.name)}</h3>${tag}
+  <p>1. Copia este texto y pégalo en ${a.eng==="gemini"?"Gemini":a.eng==="muse"?"Meta AI (Muse)":"la otra IA"}.</p>
+  <textarea readonly class="pr" id="pr${i}">${esc(prompt(a,h.q,h.pri))}</textarea>
+  <div class="row"><button type="button" data-copy="${i}">COPIAR</button>${l?`<a class="lnk" href="${l[1]}" target="_blank" rel="noopener">${l[0]} ↗</a>`:""}</div>
+  <p>2. Pega aquí su respuesta completa.</p>
+  <textarea id="ans${i}" placeholder="Pega la respuesta de la IA…"></textarea>
+  <div class="row"><button type="button" data-reg="${i}">REGISTRAR VOTO</button></div>
+  <p class="cond" id="er${i}"></p></div>`;
+ }
+ if(!r)return `<div class="card"><h3>${esc(a.name)}</h3>${tag}<div class="v">— deliberando…</div></div>`;
+ if(r.err)return `<div class="card"><h3>${esc(a.name)}</h3>${tag}<div class="v">SIN VOTO</div><p>${esc(r.err)}</p></div>`;
  const ok=r.voto==="APRUEBA";
- return `<div class="card ${ok?"ok":"no"}"><h3>${esc(a.name)}</h3><div class="v">${ok?"承認 APRUEBA":"否定 RECHAZA"}</div>
+ return `<div class="card ${ok?"ok":"no"}"><h3>${esc(a.name)}</h3>${tag}<div class="v">${ok?"承認 APRUEBA":"否定 RECHAZA"}</div>
  <div class="conf" title="Confianza ${r.confianza}%"><i style="width:${r.confianza}%"></i></div><p class="cond">Confianza ${r.confianza}%</p>
  <p>${esc(r.razon)}</p>${r.condicion?`<p class="cond">Clave: ${esc(r.condicion)}</p>`:""}</div>`;
+}
+function paintCards(h){$("#cards").innerHTML=h.votes.map((r,k)=>card(h.members[k],r,k,cur===h?h:null)).join("")}
+
+$("#cards").onclick=async e=>{
+ const c=e.target.closest("[data-copy]"),g=e.target.closest("[data-reg]");
+ if(c){const t=$("#pr"+c.dataset.copy);try{await navigator.clipboard.writeText(t.value);c.textContent="COPIADO"}catch(x){t.focus();t.select();c.textContent="SELECCIONADO: COPIA CON CTRL+C"}setTimeout(()=>c.textContent="COPIAR",2000)}
+ if(g){const i=+g.dataset.reg,r=parse($("#ans"+i).value);if(!r){$("#er"+i).textContent="No encontré un voto. La respuesta debe decir APRUEBA o RECHAZA.";return}waits[i]&&waits[i](r)}
+};
+
+function parse(t){
+ t=String(t||"").trim();if(!t)return null;
+ const m=t.match(/\{[\s\S]*\}/);let v=null;
+ if(m){try{v=JSON.parse(m[0])}catch(e){try{v=JSON.parse(m[0].replace(/[“”]/g,'"'))}catch(e2){}}}
+ if(v&&v.voto)return norm(v);
+ const up=t.toUpperCase(),a=up.search(/APRUEB/),r=up.search(/RECHAZ/);
+ if(a<0&&r<0)return null;
+ const voto=r<0||(a>=0&&a<r)?"APRUEBA":"RECHAZA";
+ const cf=t.match(/confianza\D{0,5}(\d{1,3})/i);
+ return {voto,confianza:cf?Math.min(100,+cf[1]):50,razon:t.replace(/\s+/g," ").slice(0,400),condicion:""};
+}
+function norm(v){
+ const voto=String(v.voto||"").toUpperCase().includes("APRUEB")?"APRUEBA":"RECHAZA";
+ return {voto,confianza:Math.max(0,Math.min(100,Math.round(+v.confianza)||50)),razon:String(v.razon||""),condicion:String(v.condicion||"")};
 }
 
 function show(h){
  $("#q").value=h.q;$("#code").textContent="CODE:"+h.code;$("#ext").textContent="EXTENSIÓN:"+h.ext;$("#prio").textContent="PRIORIDAD:"+h.pri;
  h.votes.forEach((r,i)=>{if(!r||r.err)setNode(i,"err","ERROR");else setNode(i,r.voto==="APRUEBA"?"ok":"no",r.voto==="APRUEBA"?"承認":"否定")});
- $("#res").hidden=false;$("#cards").innerHTML=h.votes.map((r,i)=>card(h.members[i],r)).join("");
+ $("#res").hidden=false;paintCards(h);
  finish(h,false);
 }
 
@@ -230,54 +276,65 @@ function finish(h,live){
 }
 
 function prompt(a,q,pri){
- return `Formas parte de TRÍADA, un consejo de tres agentes que vota cada petición por separado. Tu nombre es "${a.name}".
+ return `Formas parte de TRÍADA, un consejo de tres IAs que vota cada petición por separado. Tu nombre es "${a.name}".
 Tu perspectiva: ${a.persona}
 
 Petición (prioridad ${pri}):
 """${q}"""
 
 Analízala solo desde tu perspectiva y emite un voto. Debes elegir APRUEBA o RECHAZA aunque tengas dudas; si la petición no es una decisión de sí o no, vota sobre si conviene hacerlo o aceptarlo.
-Responde únicamente con JSON, en español:
+Responde únicamente con JSON, en español, sin texto antes ni después:
 {"voto":"APRUEBA" o "RECHAZA","confianza":número de 0 a 100,"razon":"2 o 3 frases con tu argumento","condicion":"la condición o el riesgo clave, en una frase corta"}`;
 }
 
-async function vote(i,q,pri,members,votes){
- setNode(i,"think","審議中");
- try{
-  const v=await sample.json(prompt(members[i],q,pri),{signal:ctrl.signal});
-  const voto=String(v&&v.voto||"").toUpperCase().includes("APRUEB")?"APRUEBA":"RECHAZA";
-  const r={voto,confianza:Math.max(0,Math.min(100,Math.round(+v.confianza)||50)),razon:String(v.razon||""),condicion:String(v.condicion||"")};
-  votes[i]=r;setNode(i,voto==="APRUEBA"?"ok":"no",voto==="APRUEBA"?"承認":"否定");
- }catch(e){
-  const m=e&&e.code==="rate_limited"?"Demasiadas consultas seguidas; espera un momento.":e&&e.name==="AbortError"||e&&e.code==="aborted"?"Votación detenida.":"No respondió ("+((e&&(e.code||e.message))||"error")+").";
-  votes[i]={err:m};setNode(i,"err","ERROR");
+function progress(h){const d=h.votes.filter(Boolean).length;$("#pg").style.width=Math.max(4,d/3*100)+"%"}
+
+async function vote(i,h){
+ const a=h.members[i];let r;
+ if(a.eng==="claude"){
+  setNode(i,"think","審議中");
+  try{r=norm(await sample.json(prompt(a,h.q,h.pri),{signal:ctrl.signal})||{})}
+  catch(e){r={err:e&&e.code==="rate_limited"?"Demasiadas consultas seguidas; espera un momento.":e&&(e.name==="AbortError"||e.code==="aborted")?"Votación detenida.":"No respondió ("+((e&&(e.code||e.message))||"error")+")."}}
+ }else{
+  setNode(i,"think","待機 MANUAL");
+  r=await new Promise(res=>{waits[i]=res;ctrl.signal.addEventListener("abort",()=>res({err:"Votación detenida."}),{once:true})});
+  waits[i]=null;
  }
- const done=votes.filter(Boolean).length;$("#pg").style.width=(done/3*100)+"%";
- $("#cards").innerHTML=votes.map((r,k)=>card(members[k],r)).join("");
+ h.votes[i]=r;
+ if(r.err)setNode(i,"err","ERROR");else setNode(i,r.voto==="APRUEBA"?"ok":"no",r.voto==="APRUEBA"?"承認":"否定");
+ progress(h);paintCards(h);
 }
 
 $("#form").onsubmit=async e=>{
  e.preventDefault();
- const q=$("#q").value.trim();if(!q||!sample)return;
+ const q=$("#q").value.trim();if(!q||!canRun()||cur)return;
  const pri=$("#pri").value,rule=$("#rule").value,members=cfg.map(a=>({...a}));
  const h={q,pri,rule,members,code:String(100+Math.floor(Math.random()*900)),ext:String(1000+Math.floor(Math.random()*9000)),votes:[null,null,null],at:Date.now()};
+ cur=h;
  $("#code").textContent="CODE:"+h.code;$("#ext").textContent="EXTENSIÓN:"+h.ext;$("#prio").textContent="PRIORIDAD:"+pri;
  setStatus("審議中","EN DELIBERACIÓN","wait");$("#sup").textContent="稼働";$("#pg").style.width="4%";
- $("#res").hidden=false;$("#verdict").textContent="";$("#cards").innerHTML=members.map(a=>card(a,null)).join("");
- $("#go").disabled=true;$("#stop").hidden=false;$("#msg").textContent="Los tres miembros deliberan en paralelo…";
+ $("#res").hidden=false;$("#verdict").textContent="";paintCards(h);
+ $("#go").disabled=true;$("#stop").hidden=false;
+ $("#msg").textContent=members.some(a=>a.eng!=="claude")?"Claude delibera solo. Para los demás, copia su texto abajo y pega su respuesta.":"Los tres miembros deliberan en paralelo…";
  ctrl=new AbortController();t0=Date.now();clearInterval(tick);
  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$("#clock").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")},250);
- await Promise.all([0,1,2].map(i=>vote(i,q,pri,members,h.votes)));
- clearInterval(tick);$("#stop").hidden=true;$("#go").disabled=false;$("#msg").textContent="Votación cerrada. Puedes revisarla en el registro.";
- const lostAll=h.votes.every(r=>r.err);
- if(lostAll){setStatus("中断","SIN RESULTADO","");$("#verdict").textContent=h.votes[0].err}else finish(h,true);
+ if(members.some(a=>a.eng!=="claude"))setTimeout(()=>$("#res").scrollIntoView({behavior:"smooth"}),300);
+ await Promise.all([0,1,2].map(i=>vote(i,h)));
+ cur=null;paintCards(h);
+ clearInterval(tick);$("#stop").hidden=true;ready();$("#msg").textContent="Votación cerrada. Puedes revisarla en el registro.";
+ if(h.votes.every(r=>r.err)){setStatus("中断","SIN RESULTADO","");$("#verdict").textContent=h.votes[0].err}else finish(h,true);
 };
 $("#stop").onclick=()=>ctrl&&ctrl.abort();
 
-paintNames();renderCfg();renderHist();
-if(window.claude&&claude.use){
- claude.use("sample").then(s=>{sample=s;if(s){$("#go").disabled=false;$("#msg").textContent="Listo. Cada miembro es Claude con su propia personalidad; la primera votación te pedirá permiso."}else $("#msg").innerHTML='<span class="warn">Este visor no permite consultar a Claude.</span> Abre la página en claude.ai para votar.'});
-}else $("#msg").innerHTML='<span class="warn">Sin conexión con Claude.</span> Abre la página en claude.ai para votar.';
+function ready(){
+ if(cur)return;
+ $("#go").disabled=!canRun();
+ if(!canRun())$("#msg").innerHTML='<span class="warn">Claude no está disponible aquí.</span> Abre la página en claude.ai, o pon a los tres miembros en modo manual en «Configurar el consejo».';
+ else $("#msg").textContent=cfg.some(a=>a.eng==="claude")?"Listo. Claude vota automáticamente (la primera vez te pedirá permiso); los miembros manuales te darán un texto para copiar.":"Listo. Todos los miembros están en modo manual.";
+}
+
+paintNames();renderCfg();renderHist();ready();
+if(window.claude&&claude.use)claude.use("sample").then(s=>{sample=s;ready()});
 }
 </script>
 </body>
